@@ -57,7 +57,7 @@ const CashInPage = ({ onOpenQuickEntry }) => {
         </div>
 
         <button
-          onClick={() => onOpenQuickEntry('cash_in')}
+          onClick={() => onOpenQuickEntry('cash_in', { locked: true })}
           className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition-all self-start sm:self-auto cursor-pointer hover:-translate-y-0.5"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
@@ -187,7 +187,7 @@ const CashInPage = ({ onOpenQuickEntry }) => {
                     onClick={() => {
                       if (window.confirm('Delete this cash in record?')) deleteTransaction(tx.id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

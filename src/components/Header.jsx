@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useCashFlow } from '../context/CashFlowContext';
 import { useAuth } from '../context/AuthContext';
+import { useLock } from '../context/LockContext';
+import { useAlert } from '../context/AlertContext';
 import { 
   Menu, 
   Sun, 
@@ -16,26 +18,40 @@ import {
   Lock
 } from 'lucide-react';
 import AnimatedNumber from './AnimatedNumber';
+import PinSetupModal from './modals/PinSetupModal';
 
 const Header = ({ setMobileOpen, onOpenQuickEntry, onLockApp }) => {
   const { stats, theme, toggleTheme, soundEnabled, toggleSound } = useCashFlow();
   const { logout } = useAuth();
+  const { lockEnabled, hasPin, updatePin, lockNow } = useLock();
+  const { showConfirm, showToast } = useAlert();
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [canInstall, setCanInstall] = useState(false);
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
-  const handleLockClick = () => {
-    const savedPin = localStorage.getItem('cashflow_pin');
-    const bioEnabled = localStorage.getItem('cashflow_biometric_enabled') === 'true';
-    if (!savedPin && !bioEnabled) {
-      const newPin = prompt('অ্যাপ লক করার জন্য ৪-ডিজিটের একটি পিন কোড লিখুন:');
-      if (newPin && newPin.length === 4 && /^\d+$/.test(newPin)) {
-        localStorage.setItem('cashflow_pin', newPin);
-        onLockApp?.();
-      } else if (newPin) {
-        alert('পিন কোডটি ঠিক ৪টি সংখ্যার হতে হবে।');
-      }
+  const handleLockClick = async () => {
+    if (!hasPin) {
+      const ok = await showConfirm({
+        title: 'কোনো পিন সেট করা নেই',
+        message: 'অ্যাপ লক ব্যবহার করতে প্রথমে একটি ৪-সংখ্যার পিন সেট করুন। এখনই পিন সেট করবেন?',
+        type: 'info',
+        confirmText: 'পিন সেট করুন',
+        cancelText: 'বাতিল'
+      });
+      if (ok) setIsPinModalOpen(true);
       return;
+    }
+
+    if (!lockEnabled) {
+      const ok = await showConfirm({
+        title: 'অ্যাপ লক বর্তমানে বন্ধ আছে',
+        message: 'আপনি কি পিন লক চালু করে এখনই স্ক্রিন লক করতে চান?',
+        type: 'info',
+        confirmText: 'হ্যাঁ, লক করুন',
+        cancelText: 'না, থাকুক'
+      });
+      if (!ok) return;
     }
     onLockApp?.();
   };
@@ -71,16 +87,27 @@ const Header = ({ setMobileOpen, onOpenQuickEntry, onLockApp }) => {
   });
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white/80 dark:bg-[#090d16]/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.07] px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-colors shadow-2xs">
-      {/* Left side: Mobile menu & Live Date */}
-      <div className="flex items-center gap-3">
+    <>
+      <header className="sticky top-0 z-30 h-15 sm:h-16 pt-safe bg-white/85 dark:bg-[#090d16]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.07] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 transition-colors shadow-2xs">
+      {/* Left side: Mobile menu & Brand/Date */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           onClick={() => setMobileOpen(prev => !prev)}
-          className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="md:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           aria-label="Open navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
+
+        {/* Compact Mobile Brand Title */}
+        <div className="flex sm:hidden items-center gap-1.5 min-w-0">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white font-black text-sm shadow-xs shrink-0">
+            ৳
+          </div>
+          <span className="font-heading font-black text-base tracking-tight text-slate-900 dark:text-white truncate">
+            CashFlow
+          </span>
+        </div>
 
         {/* Date & live status badge */}
         <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -97,25 +124,26 @@ const Header = ({ setMobileOpen, onOpenQuickEntry, onLockApp }) => {
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {/* PWA Install Button (if eligible) */}
         {canInstall && (
           <button
             onClick={handleInstallClick}
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold transition-all cursor-pointer animate-pulse"
+            title="Install App"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold transition-all cursor-pointer animate-pulse"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Install App</span>
+            <span className="hidden md:inline">Install App</span>
           </button>
         )}
 
         {/* Executive Balance Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.07] shadow-2xs backdrop-blur-md">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <Wallet className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.07] shadow-2xs backdrop-blur-md">
+          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Wallet className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
           <div className="flex items-baseline gap-1 text-xs sm:text-sm">
-            <span className="text-slate-500 dark:text-slate-400 font-medium text-[11px] hidden xs:inline">ব্যালেন্স:</span>
+            <span className="text-slate-500 dark:text-slate-400 font-medium text-[11px] hidden sm:inline">ব্যালেন্স:</span>
             <AnimatedNumber 
               value={stats.netCashInHand} 
               prefix="৳" 
@@ -159,10 +187,10 @@ const Header = ({ setMobileOpen, onOpenQuickEntry, onLockApp }) => {
           )}
         </button>
 
-        {/* Quick Entry Action with Subtle Glow & Shimmer */}
+        {/* Quick Entry Action (Desktop/Tablet - Mobile uses Center Bottom FAB) */}
         <button
           onClick={onOpenQuickEntry}
-          className="btn-shimmer flex items-center gap-1.5 px-4 py-2 sm:px-4.5 sm:py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/25 transition-all duration-200 cursor-pointer hover:shadow-emerald-500/40 hover:-translate-y-0.5"
+          className="hidden sm:flex btn-shimmer items-center gap-1.5 px-4 py-2 sm:px-4.5 sm:py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/25 transition-all duration-200 cursor-pointer hover:shadow-emerald-500/40 hover:-translate-y-0.5"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>Quick Entry</span>
@@ -178,6 +206,19 @@ const Header = ({ setMobileOpen, onOpenQuickEntry, onLockApp }) => {
         </button>
       </div>
     </header>
+
+      <PinSetupModal
+        isOpen={isPinModalOpen}
+        onClose={() => setIsPinModalOpen(false)}
+        hasExistingPin={hasPin}
+        onSavePin={(newPin) => {
+          updatePin(newPin);
+          setIsPinModalOpen(false);
+          showToast('নতুন পিন সেভ হয়েছে! স্ক্রিন লক করা হচ্ছে...', 'success');
+          setTimeout(() => lockNow(), 150);
+        }}
+      />
+    </>
   );
 };
 

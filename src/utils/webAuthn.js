@@ -45,7 +45,7 @@ const base64ToBuffer = (base64) => {
 };
 
 // Register the device's biometric / screen lock for the current user
-export const registerDeviceBiometric = async (username = 'cashflow_user') => {
+export const registerDeviceBiometric = async (username = 'cashflow_user', uid = 'default') => {
   if (!isWebAuthnSupported()) {
     throw new Error('আপনার ব্রাউজারে বায়োমেট্রিক বা WebAuthn সাপোর্ট নেই।');
   }
@@ -84,8 +84,8 @@ export const registerDeviceBiometric = async (username = 'cashflow_user') => {
 
     if (credential) {
       const credIdBase64 = bufferToBase64(credential.rawId);
-      localStorage.setItem('cashflow_biometric_cred_id', credIdBase64);
-      localStorage.setItem('cashflow_biometric_enabled', 'true');
+      localStorage.setItem(`cashflow_biometric_cred_id_${uid}`, credIdBase64);
+      localStorage.setItem(`cashflow_biometric_enabled_${uid}`, 'true');
       return true;
     }
     return false;
@@ -99,12 +99,14 @@ export const registerDeviceBiometric = async (username = 'cashflow_user') => {
 };
 
 // Verify identity using biometric / device screen lock
-export const verifyDeviceBiometric = async () => {
+export const verifyDeviceBiometric = async (uid = 'default') => {
   if (!isWebAuthnSupported()) {
     throw new Error('আপনার ব্রাউজারে বায়োমেট্রিক সাপোর্ট নেই।');
   }
 
-  const savedCredId = localStorage.getItem('cashflow_biometric_cred_id');
+  const savedCredId =
+    localStorage.getItem(`cashflow_biometric_cred_id_${uid}`) ||
+    localStorage.getItem('cashflow_biometric_cred_id');
   const allowCredentials = savedCredId ? [{
     type: 'public-key',
     id: base64ToBuffer(savedCredId)

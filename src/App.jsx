@@ -1,59 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useCashFlow } from './context/CashFlowContext';
+import { useLock } from './context/LockContext';
+import { useAlert } from './context/AlertContext';
 import LoginPage from './pages/LoginPage';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import DashboardPage from './pages/DashboardPage';
-import TransactionsPage from './pages/TransactionsPage';
-import CashInPage from './pages/CashInPage';
-import CashOutPage from './pages/CashOutPage';
-import LoanManagerPage from './pages/LoanManagerPage';
-import ShopCreditPage from './pages/ShopCreditPage';
-import PeoplePage from './pages/PeoplePage';
-import ReportsPage from './pages/ReportsPage';
-import CategoriesPage from './pages/CategoriesPage';
-import SettingsPage from './pages/SettingsPage';
 import QuickEntryModal from './components/modals/QuickEntryModal';
+import PinSetupModal from './components/modals/PinSetupModal';
 import InDisplayLockScreen from './components/InDisplayLockScreen';
-import { Lock } from 'lucide-react';
+import MobileBottomNav from './components/MobileBottomNav';
+
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
+const CashInPage = lazy(() => import('./pages/CashInPage'));
+const CashOutPage = lazy(() => import('./pages/CashOutPage'));
+const LoanManagerPage = lazy(() => import('./pages/LoanManagerPage'));
+const ShopCreditPage = lazy(() => import('./pages/ShopCreditPage'));
+const PeoplePage = lazy(() => import('./pages/PeoplePage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const WalletManagerPage = lazy(() => import('./pages/WalletManagerPage'));
 
 function App() {
   const { currentUser, loading, logout } = useAuth();
   const { activeTab } = useCashFlow();
+  const { isPinLocked, unlockApp, lockNow, pendingPinReset, clearPendingPinReset, updatePin, hasPin } = useLock();
+  const { showToast } = useAlert();
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [quickEntryOpen, setQuickEntryOpen] = useState(false);
   const [quickEntryType, setQuickEntryType] = useState('cash_out');
+  const [quickEntryLocked, setQuickEntryLocked] = useState(false);
 
-  // PIN & Biometric Lock State (দ্বি-স্তরীয় নিরাপত্তা: ইমেইল/পাসওয়ার্ড + ৪-ডিজিট পিন লক)
-  const [isPinLocked, setIsPinLocked] = useState(true);
-
-  // When user logs in or reloads, ensure PIN lock is active
-  useEffect(() => {
-    // If no PIN is configured in localStorage, initialize with default '1212'
-    if (!localStorage.getItem('cashflow_pin')) {
-      localStorage.setItem('cashflow_pin', '1212');
-    }
-    if (currentUser) {
-      setIsPinLocked(true);
-    }
-  }, [currentUser]);
-
-  // Auto-lock when tab is hidden or backgrounded
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      const autoLock = localStorage.getItem('cashflow_autolock') !== 'false';
-      if (document.hidden && autoLock) {
-        setIsPinLocked(true);
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, []);
-
-  const handleOpenQuickEntry = (type = 'cash_out') => {
+  const handleOpenQuickEntry = (type = 'cash_out', options = {}) => {
     setQuickEntryType(type);
+    setQuickEntryLocked(!!options.locked);
     setQuickEntryOpen(true);
   };
 
@@ -79,7 +62,7 @@ function App() {
   if (isPinLocked) {
     return (
       <InDisplayLockScreen
-        onUnlock={() => setIsPinLocked(false)}
+        onUnlock={unlockApp}
         onLogout={logout}
       />
     );
@@ -99,48 +82,82 @@ function App() {
         <Header
           setMobileOpen={setMobileSidebarOpen}
           onOpenQuickEntry={() => handleOpenQuickEntry('cash_out')}
-          onLockApp={() => setIsPinLocked(true)}
+          onLockApp={lockNow}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full">
-          {activeTab === 'dashboard' && (
-            <DashboardPage onOpenQuickEntry={handleOpenQuickEntry} />
-          )}
-          {activeTab === 'transactions' && (
-            <TransactionsPage onOpenQuickEntry={handleOpenQuickEntry} />
-          )}
-          {activeTab === 'cash_in' && (
-            <CashInPage onOpenQuickEntry={handleOpenQuickEntry} />
-          )}
-          {activeTab === 'cash_out' && (
-            <CashOutPage onOpenQuickEntry={handleOpenQuickEntry} />
-          )}
-          {activeTab === 'loans' && (
-            <LoanManagerPage onOpenQuickEntry={handleOpenQuickEntry} />
-          )}
-          {activeTab === 'shops' && (
-            <ShopCreditPage />
-          )}
-          {activeTab === 'contacts' && (
-            <PeoplePage />
-          )}
-          {activeTab === 'reports' && (
-            <ReportsPage />
-          )}
-          {activeTab === 'categories' && (
-            <CategoriesPage />
-          )}
-          {activeTab === 'settings' && (
-            <SettingsPage />
-          )}
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8 w-full">
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-20">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white font-bold animate-pulse shadow-md">
+                  ৳
+                </div>
+              </div>
+            }
+          >
+            {activeTab === 'dashboard' && (
+              <DashboardPage onOpenQuickEntry={handleOpenQuickEntry} />
+            )}
+            {activeTab === 'wallets' && (
+              <WalletManagerPage />
+            )}
+            {activeTab === 'transactions' && (
+              <TransactionsPage onOpenQuickEntry={handleOpenQuickEntry} />
+            )}
+            {activeTab === 'cash_in' && (
+              <CashInPage onOpenQuickEntry={handleOpenQuickEntry} />
+            )}
+            {activeTab === 'cash_out' && (
+              <CashOutPage onOpenQuickEntry={handleOpenQuickEntry} />
+            )}
+            {activeTab === 'loans' && (
+              <LoanManagerPage onOpenQuickEntry={handleOpenQuickEntry} />
+            )}
+            {activeTab === 'shops' && (
+              <ShopCreditPage />
+            )}
+            {activeTab === 'contacts' && (
+              <PeoplePage />
+            )}
+            {activeTab === 'reports' && (
+              <ReportsPage />
+            )}
+            {activeTab === 'categories' && (
+              <CategoriesPage />
+            )}
+            {activeTab === 'settings' && (
+              <SettingsPage />
+            )}
+          </Suspense>
         </main>
       </div>
+
+      {/* Native Mobile Bottom Navigation Bar */}
+      <MobileBottomNav
+        onOpenQuickEntry={handleOpenQuickEntry}
+        onOpenMenu={() => setMobileSidebarOpen(true)}
+      />
 
       {/* Global Quick Entry Modal */}
       <QuickEntryModal
         isOpen={quickEntryOpen}
         onClose={() => setQuickEntryOpen(false)}
         defaultType={quickEntryType}
+        locked={quickEntryLocked}
+      />
+
+      {/* Post-Password-Login New PIN Setup Modal (when user clicked Forgot PIN) */}
+      <PinSetupModal
+        isOpen={pendingPinReset}
+        hasExistingPin={hasPin}
+        onClose={() => {
+          clearPendingPinReset();
+          showToast('আপনি চাইলে পরে Settings থেকেও নতুন পিন সেট করতে পারবেন।', 'info');
+        }}
+        onSavePin={(newPin) => {
+          updatePin(newPin);
+          showToast('নতুন ৪-ডিজিট পিন সফলভাবে সেট করা হয়েছে! 🔐', 'success');
+        }}
       />
     </div>
   );

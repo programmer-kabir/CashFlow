@@ -32,6 +32,7 @@ const ReportsPage = () => {
     let loanRepaidByMe = 0;
 
     monthlyTransactions.forEach(t => {
+      if (t.subType === 'wallet_transfer') return;
       const amt = Number(t.amount) || 0;
       if (t.type === 'cash_in') {
         if (t.subType === 'loan_borrowed') {
@@ -78,6 +79,7 @@ const ReportsPage = () => {
       let cashIn = 0;
       let cashOut = 0;
       transactions.forEach(t => {
+        if (t.subType === 'wallet_transfer') return;
         const tMonth = (t.date || t.createdAt || '').substring(0, 7);
         if (tMonth === mStr) {
           const amt = Number(t.amount) || 0;
@@ -98,6 +100,7 @@ const ReportsPage = () => {
   const dailyData = useMemo(() => {
     const dayMap = {};
     monthlyTransactions.forEach(t => {
+      if (t.subType === 'wallet_transfer') return;
       const day = (t.date || t.createdAt || '').split('T')[0];
       if (!day) return;
       if (!dayMap[day]) {
@@ -120,6 +123,7 @@ const ReportsPage = () => {
     let totalInc = 0;
 
     monthlyTransactions.forEach(t => {
+      if (t.subType === 'wallet_transfer') return;
       const amt = Number(t.amount) || 0;
       const cat = t.category || (t.type === 'cash_in' ? 'Other Income' : 'Other Expense');
       if (t.type === 'cash_out') {
@@ -481,6 +485,7 @@ const ReportsPage = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                   {monthlyTransactions.map(t => {
+                    const isTransfer = t.subType === 'wallet_transfer';
                     const isIn = t.type === 'cash_in';
                     const dStr = (t.date || t.createdAt || '').split('T')[0];
                     return (
@@ -488,9 +493,13 @@ const ReportsPage = () => {
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-mono text-xs">{dStr}</td>
                         <td className="py-3 px-4">
                           <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                            isIn ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20' : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20'
+                            isTransfer
+                              ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20'
+                              : isIn
+                              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20'
+                              : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20'
                           }`}>
-                            {isIn ? 'Cash In' : 'Cash Out'}
+                            {isTransfer ? 'Transfer' : isIn ? 'Cash In' : 'Cash Out'}
                           </span>
                         </td>
                         <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white text-xs">{t.category || '-'}</td>
@@ -498,8 +507,14 @@ const ReportsPage = () => {
                           {t.personName && <strong className="text-slate-800 dark:text-slate-200 mr-1">[{t.personName}]</strong>}
                           {t.note || '-'}
                         </td>
-                        <td className={`py-3 px-4 text-right font-mono font-bold ${isIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                          {isIn ? `+৳${Number(t.amount || 0).toLocaleString()}` : `-৳${Number(t.amount || 0).toLocaleString()}`}
+                        <td className={`py-3 px-4 text-right font-mono font-bold ${
+                          isTransfer
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : isIn
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}>
+                          {isTransfer ? `৳${Number(t.amount || 0).toLocaleString()}` : isIn ? `+৳${Number(t.amount || 0).toLocaleString()}` : `-৳${Number(t.amount || 0).toLocaleString()}`}
                         </td>
                       </tr>
                     );

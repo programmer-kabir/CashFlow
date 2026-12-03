@@ -13,7 +13,8 @@ import {
   Receipt,
   Mic,
   Users,
-  Moon
+  Moon,
+  ArrowRightLeft
 } from 'lucide-react';
 import InitialBalanceModal from '../components/modals/InitialBalanceModal';
 import AddLoanModal from '../components/modals/AddLoanModal';
@@ -30,7 +31,7 @@ import MonthlyBillsWidget from '../components/MonthlyBillsWidget';
 import BudgetManagerWidget from '../components/BudgetManagerWidget';
 
 const DashboardPage = ({ onOpenQuickEntry }) => {
-  const { stats, transactions, initialBalance, setActiveTab } = useCashFlow();
+  const { stats, transactions, initialBalance, setActiveTab, wallets } = useCashFlow();
   const [initialModalOpen, setInitialModalOpen] = useState(false);
   const [loanModalOpen, setLoanModalOpen] = useState(false);
   const [loanModalType, setLoanModalType] = useState('lent');
@@ -44,7 +45,7 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
     let totalExp = 0;
 
     transactions
-      .filter(t => t.type === 'cash_out')
+      .filter(t => t.type === 'cash_out' && t.subType !== 'wallet_transfer')
       .forEach(t => {
         const cat = t.category || 'Other Expense';
         const amt = Number(t.amount) || 0;
@@ -110,14 +111,14 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
               <span>মুখে বলুন 🎙️</span>
             </button>
             <button
-              onClick={() => onOpenQuickEntry('cash_in')}
+              onClick={() => onOpenQuickEntry('cash_in', { locked: true })}
               className="btn-shimmer flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 transition-all cursor-pointer"
             >
               <ArrowDownLeft className="w-4.5 h-4.5 stroke-[2.5]" />
               <span>+ Cash In</span>
             </button>
             <button
-              onClick={() => onOpenQuickEntry('cash_out')}
+              onClick={() => onOpenQuickEntry('cash_out', { locked: true })}
               className="btn-shimmer flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg shadow-rose-600/30 hover:shadow-rose-500/40 hover:-translate-y-0.5 transition-all cursor-pointer"
             >
               <ArrowUpRight className="w-4.5 h-4.5 stroke-[2.5]" />
@@ -317,7 +318,7 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
                 Start tracking your daily expenses, income, and loans by tapping the button below.
               </p>
               <button
-                onClick={() => onOpenQuickEntry('cash_out')}
+                onClick={() => onOpenQuickEntry('cash_out', { locked: true })}
                 className="btn-shimmer px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-md transition-all cursor-pointer"
               >
                 + Add Cash Out
@@ -326,10 +327,12 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
           ) : (
             <div className="space-y-2.5 overflow-y-auto">
               {recentTransactions.map((tx) => {
+                const isTransfer = tx.subType === 'wallet_transfer';
                 const isIn = tx.type === 'cash_in';
                 const dateObj = new Date(tx.date || tx.createdAt);
                 const formattedDate = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
                 const formattedTime = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const txWalletObj = wallets.find(w => w.id === (tx.wallet || 'cash'));
 
                 return (
                   <div
@@ -339,9 +342,15 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
                   >
                     <div className="flex items-center gap-3.5">
                       <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs transition-transform duration-300 group-hover:scale-105 ${
-                        isIn ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        isTransfer
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                          : isIn
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                       }`}>
-                        {isIn ? (
+                        {isTransfer ? (
+                          <ArrowRightLeft className="w-5 h-5 stroke-[2.3]" />
+                        ) : isIn ? (
                           <ArrowDownLeft className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
                         ) : (
                           <ArrowUpRight className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -349,7 +358,9 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900 dark:text-white">{tx.category || (isIn ? 'Cash In' : 'Cash Out')}</span>
+                          <span className="font-bold text-sm text-slate-900 dark:text-white">
+                            {isTransfer ? `${tx.fromWalletName || tx.fromWallet} ➔ ${tx.toWalletName || tx.toWallet}` : tx.category || (isIn ? 'Cash In' : 'Cash Out')}
+                          </span>
                           {tx.personName && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-medium">
                               {tx.personName}
@@ -365,18 +376,22 @@ const DashboardPage = ({ onOpenQuickEntry }) => {
                     <div className="flex items-center gap-2.5">
                       <div className="text-right shrink-0">
                         <span className={`font-mono font-extrabold text-sm sm:text-base tracking-tight ${
-                          isIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                          isTransfer
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : isIn
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}>
-                          {isIn ? '+' : '-'}৳{Number(tx.amount).toLocaleString()}
+                          {isTransfer ? '' : isIn ? '+' : '-'}৳{Number(tx.amount).toLocaleString()}
                         </span>
                         <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">
-                          {tx.wallet ? tx.wallet.toUpperCase() : 'CASH'}
+                          {isTransfer ? 'TRANSFER' : txWalletObj?.badge || (tx.wallet ? tx.wallet.toUpperCase() : 'CASH')}
                         </p>
                       </div>
 
                       <div 
                         title="রসিদ দেখুন"
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-xl bg-slate-100 dark:bg-white/[0.06] hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 text-slate-400 transition-all"
+                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-xl bg-slate-100 dark:bg-white/[0.06] hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 text-slate-400 transition-all"
                       >
                         <Receipt className="w-4 h-4" />
                       </div>

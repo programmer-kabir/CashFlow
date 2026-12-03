@@ -4,13 +4,19 @@ import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext'
 import { CashFlowProvider } from './context/CashFlowContext'
+import { AlertProvider } from './context/AlertContext'
+import { LockProvider } from './context/LockContext'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <AuthProvider>
-      <CashFlowProvider>
-        <App />
-      </CashFlowProvider>
-    </AuthProvider>
+    <AlertProvider>
+      <AuthProvider>
+        <LockProvider>
+          <CashFlowProvider>
+            <App />
+          </CashFlowProvider>
+        </LockProvider>
+      </AuthProvider>
+    </AlertProvider>
   </StrictMode>,
 )

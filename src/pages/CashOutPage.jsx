@@ -14,7 +14,7 @@ const CashOutPage = ({ onOpenQuickEntry }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [timeFilter, setTimeFilter] = useState('all');
 
-  const cashOutList = transactions.filter(t => t.type === 'cash_out');
+  const cashOutList = transactions.filter(t => t.type === 'cash_out' && t.subType !== 'wallet_transfer');
 
   // Breakdown by category
   const categoryBreakdown = React.useMemo(() => {
@@ -75,7 +75,7 @@ const CashOutPage = ({ onOpenQuickEntry }) => {
         </div>
 
         <button
-          onClick={() => onOpenQuickEntry('cash_out')}
+          onClick={() => onOpenQuickEntry('cash_out', { locked: true })}
           className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white font-bold text-sm shadow-lg shadow-rose-600/25 transition-all self-start sm:self-auto cursor-pointer hover:-translate-y-0.5"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
@@ -236,7 +236,7 @@ const CashOutPage = ({ onOpenQuickEntry }) => {
                     onClick={() => {
                       if (window.confirm('Delete this expense record?')) deleteTransaction(tx.id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

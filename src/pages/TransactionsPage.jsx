@@ -7,20 +7,23 @@ import {
   Download, 
   Plus, 
   Trash2, 
-  Receipt
+  Receipt,
+  ArrowRightLeft
 } from 'lucide-react';
 import ReceiptModal from '../components/modals/ReceiptModal';
 
 const TransactionsPage = ({ onOpenQuickEntry }) => {
-  const { transactions, deleteTransaction } = useCashFlow();
+  const { transactions, deleteTransaction, wallets } = useCashFlow();
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState('all'); // 'all' | 'in' | 'out'
+  const [filterType, setFilterType] = useState('all'); // 'all' | 'in' | 'out' | 'transfer'
   const [receiptTx, setReceiptTx] = useState(null);
 
   const filteredTransactions = transactions.filter(tx => {
+    const isTransfer = tx.subType === 'wallet_transfer';
     // Type filter
-    if (filterType === 'in' && tx.type !== 'cash_in') return false;
-    if (filterType === 'out' && tx.type !== 'cash_out') return false;
+    if (filterType === 'in' && (isTransfer || tx.type !== 'cash_in')) return false;
+    if (filterType === 'out' && (isTransfer || tx.type !== 'cash_out')) return false;
+    if (filterType === 'transfer' && !isTransfer) return false;
 
     // Search query
     if (!searchTerm) return true;
@@ -135,6 +138,16 @@ const TransactionsPage = ({ onOpenQuickEntry }) => {
           >
             - Out
           </button>
+          <button
+            onClick={() => setFilterType('transfer')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              filterType === 'transfer' 
+                ? 'bg-sky-500/20 text-sky-700 dark:text-sky-400 border border-sky-500/30 shadow-xs' 
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            ⇄ Transfer
+          </button>
         </div>
       </div>
 
@@ -150,10 +163,12 @@ const TransactionsPage = ({ onOpenQuickEntry }) => {
           </div>
         ) : (
           filteredTransactions.map(tx => {
+            const isTransfer = tx.subType === 'wallet_transfer';
             const isIn = tx.type === 'cash_in';
             const dateObj = new Date(tx.date || tx.createdAt);
             const formattedDate = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
             const formattedTime = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const txWalletObj = wallets.find(w => w.id === (tx.wallet || 'cash'));
 
             return (
               <div
@@ -162,14 +177,20 @@ const TransactionsPage = ({ onOpenQuickEntry }) => {
               >
                 <div className="flex items-center gap-4">
                   <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${
-                    isIn ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                    isTransfer
+                      ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                      : isIn
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                   }`}>
-                    {isIn ? <ArrowDownLeft className="w-6 h-6 stroke-[2.5]" /> : <ArrowUpRight className="w-6 h-6 stroke-[2.5]" />}
+                    {isTransfer ? <ArrowRightLeft className="w-6 h-6 stroke-[2.3]" /> : isIn ? <ArrowDownLeft className="w-6 h-6 stroke-[2.5]" /> : <ArrowUpRight className="w-6 h-6 stroke-[2.5]" />}
                   </div>
 
                   <div>
                     <div className="flex items-center gap-2.5">
-                      <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">{tx.category || (isIn ? 'Cash In' : 'Cash Out')}</span>
+                      <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                        {isTransfer ? `${tx.fromWalletName || tx.fromWallet} ➔ ${tx.toWalletName || tx.toWallet}` : tx.category || (isIn ? 'Cash In' : 'Cash Out')}
+                      </span>
                       {tx.personName && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold border border-slate-200 dark:border-white/[0.08]">
                           {tx.personName}
@@ -185,12 +206,16 @@ const TransactionsPage = ({ onOpenQuickEntry }) => {
                 <div className="flex items-center gap-3">
                   <div className="text-right">
                     <span className={`font-mono font-black text-base sm:text-lg tracking-tight ${
-                      isIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      isTransfer
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : isIn
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     }`}>
-                      {isIn ? '+' : '-'}৳{Number(tx.amount).toLocaleString()}
+                      {isTransfer ? '' : isIn ? '+' : '-'}৳{Number(tx.amount).toLocaleString()}
                     </span>
                     <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">
-                      {tx.wallet ? tx.wallet.toUpperCase() : 'CASH'}
+                      {isTransfer ? 'TRANSFER' : txWalletObj?.badge || (tx.wallet ? tx.wallet.toUpperCase() : 'CASH')}
                     </p>
                   </div>
 
@@ -205,7 +230,7 @@ const TransactionsPage = ({ onOpenQuickEntry }) => {
                   <button
                     onClick={() => handleDelete(tx.id)}
                     title="Delete Transaction"
-                    className="opacity-0 group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

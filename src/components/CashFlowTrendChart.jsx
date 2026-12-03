@@ -28,6 +28,7 @@ const CashFlowTrendChart = ({ transactions }) => {
       let outAmount = 0;
 
       transactions.forEach(t => {
+        if (t.subType === 'wallet_transfer') return;
         const tDate = (t.date || t.createdAt || '').split('T')[0];
         if (tDate === dateKey) {
           const amt = Number(t.amount) || 0;
@@ -304,6 +305,7 @@ const CashFlowTrendChart = ({ transactions }) => {
               <g 
                 key={i} 
                 onMouseEnter={() => setHoveredIndex(i)}
+                onClick={() => setHoveredIndex(hoveredIndex === i ? null : i)}
                 className="cursor-pointer"
               >
                 {/* Transparent Hit Target */}

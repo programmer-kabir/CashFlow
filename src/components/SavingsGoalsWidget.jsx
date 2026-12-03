@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useCashFlow, DEFAULT_WALLETS } from '../context/CashFlowContext';
+import { useCashFlow } from '../context/CashFlowContext';
 import { 
   Target, 
   Plus, 
@@ -16,9 +16,10 @@ import {
   Coins
 } from 'lucide-react';
 import AnimatedNumber from './AnimatedNumber';
+import StylishSelect from './StylishSelect';
 
 const SavingsGoalsWidget = () => {
-  const { savingsGoals, addSavingsGoal, depositToSavingsGoal, deleteSavingsGoal } = useCashFlow();
+  const { savingsGoals, addSavingsGoal, depositToSavingsGoal, deleteSavingsGoal, wallets } = useCashFlow();
   const [modalOpen, setModalOpen] = useState(false);
   const [depositGoalId, setDepositGoalId] = useState(null);
   const [depositAmount, setDepositAmount] = useState('');
@@ -128,7 +129,7 @@ const SavingsGoalsWidget = () => {
                   <button
                     onClick={() => deleteSavingsGoal(goal.id)}
                     title="গোল মুছে ফেলুন"
-                    className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition-all cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -282,15 +283,17 @@ const SavingsGoalsWidget = () => {
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   যে ওয়ালেট থেকে যাবে
                 </label>
-                <select
+                <StylishSelect
+                  accentColor="emerald"
                   value={depositWallet}
-                  onChange={(e) => setDepositWallet(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
-                >
-                  {DEFAULT_WALLETS.map(w => (
-                    <option key={w.id} value={w.id}>{w.name} ({w.badge})</option>
-                  ))}
-                </select>
+                  onChange={(val) => setDepositWallet(val)}
+                  options={wallets.map(w => ({
+                    value: w.id,
+                    label: `${w.name} (${w.badge})`,
+                    icon: w.icon,
+                    color: w.color
+                  }))}
+                />
               </div>
 
               <div>

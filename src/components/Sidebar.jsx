@@ -23,6 +23,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'wallets', label: 'Wallets & Banks', icon: Wallet, color: 'text-sky-400' },
     { id: 'transactions', label: 'All Transactions', icon: Receipt },
     { id: 'cash_in', label: 'Cash In & Income', icon: ArrowDownLeft, color: 'text-emerald-400' },
     { id: 'cash_out', label: 'Cash Out & Expenses', icon: ArrowUpRight, color: 'text-rose-400' },
@@ -39,7 +40,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     if (setMobileOpen) setMobileOpen(false);
   };
 
-  const displayName = userProfile?.displayName || currentUser?.displayName || 'Kabir Hossen';
+  const displayName = userProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'CashFlow User';
 
   return (
     <>
@@ -53,8 +54,8 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
       {/* Sidebar Container */}
       <aside className={`
-        fixed md:sticky top-0 left-0 h-screen w-72 bg-white dark:bg-[#090e1a] border-r border-slate-200/80 dark:border-white/[0.07] flex flex-col z-50 transition-colors duration-200 shrink-0
-        ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+        fixed md:sticky top-0 left-0 h-dvh w-72 bg-white dark:bg-[#090e1a] border-r border-slate-200/80 dark:border-white/[0.07] flex flex-col z-50 transition-transform duration-300 ease-out md:transition-colors shrink-0 pb-safe
+        ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'}
       `}>
         {/* Brand Header */}
         <div className="p-5 border-b border-slate-200/80 dark:border-white/[0.07] flex items-center justify-between">

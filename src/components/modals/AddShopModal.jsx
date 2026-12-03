@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useCashFlow } from '../../context/CashFlowContext';
 import { X, Store } from 'lucide-react';
+import StylishSelect from '../StylishSelect';
 
 const AddShopModal = ({ isOpen, onClose }) => {
   const { addShop } = useCashFlow();
@@ -76,13 +77,17 @@ const AddShopModal = ({ isOpen, onClose }) => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">CATEGORY</label>
-            <select
+            <StylishSelect
+              accentColor="amber"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-amber-500"
-            >
-              {categories.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+              onChange={(val) => setCategory(val)}
+              options={categories.map(c => ({
+                value: c,
+                label: c,
+                icon: 'Store',
+                color: '#d97706'
+              }))}
+            />
           </div>
 
           <div>

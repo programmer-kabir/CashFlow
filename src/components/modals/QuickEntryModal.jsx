@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useCashFlow, DEFAULT_WALLETS } from '../../context/CashFlowContext';
+import { useCashFlow } from '../../context/CashFlowContext';
 import { 
   X, 
   ArrowDownLeft, 
@@ -22,9 +22,11 @@ import { startSpeechToText } from '../../utils/voiceRecognition';
 import { evaluateMathExpression } from '../../utils/mathParser';
 import { compressReceiptImage } from '../../utils/imageCompressor';
 import MathAmountInput from '../MathAmountInput';
+import StylishSelect from '../StylishSelect';
+import WalletIcon from '../WalletIcon';
 
-const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
-  const { categories, addTransaction } = useCashFlow();
+const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out', locked = false }) => {
+  const { categories, addTransaction, wallets } = useCashFlow();
 
   const [activeMode, setActiveMode] = useState(defaultType === 'cash_in' ? 'cash_in' : 'cash_out');
   const [wallet, setWallet] = useState('cash');
@@ -88,8 +90,14 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
       onResult: (parsed, transcript, isFinal) => {
         setVoiceTranscript(transcript);
         if (parsed) {
-          if (parsed.type) setActiveMode(parsed.type);
-          if (parsed.category) setCategory(parsed.category);
+          const targetMode = locked ? activeMode : (parsed.type || activeMode);
+          if (!locked && parsed.type) setActiveMode(parsed.type);
+          if (parsed.category) {
+            const validCats = targetMode === 'cash_in' ? categories.income : categories.expense;
+            if (validCats.some(c => c.name === parsed.category)) {
+              setCategory(parsed.category);
+            }
+          }
           if (parsed.amount) setAmount(parsed.amount.toString());
           if (parsed.personName) setPersonName(parsed.personName);
           if (parsed.note) setNote(parsed.note);
@@ -191,17 +199,38 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-      <div className="w-full max-w-lg bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden flex flex-col card-3d relative">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+      <div className="w-full max-w-lg bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-white/[0.09] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-y-auto max-h-[92dvh] flex flex-col card-3d relative pb-safe animate-sheet-up">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between bg-slate-50/50 dark:bg-white/[0.02]">
+        <div className="p-4 sm:p-5 rounded-t-3xl border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between bg-slate-50/50 dark:bg-white/[0.02]">
           <div className="flex items-center gap-2 sm:gap-3">
+            {locked && (
+              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                isCashOut
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                  : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+              }`}>
+                {isCashOut ? (
+                  <ArrowUpRight className="w-5 h-5 stroke-[2.5]" />
+                ) : (
+                  <ArrowDownLeft className="w-5 h-5 stroke-[2.5]" />
+                )}
+              </div>
+            )}
             <div>
               <h3 className="font-heading font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
-                Quick Cash Entry
+                {locked
+                  ? isCashOut
+                    ? 'Cash Out (খরচ এন্ট্রি)'
+                    : 'Cash In (আয় এন্ট্রি)'
+                  : 'Quick Cash Entry'}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                দৈনন্দিন আয় ও খরচের দ্রুত হিসাব লিপিবদ্ধ করুন
+                {locked
+                  ? isCashOut
+                    ? 'দৈনন্দিন খরচ ও পেমেন্টের হিসাব লিপিবদ্ধ করুন'
+                    : 'আয়, বেতন বা নগদ জমার হিসাব লিপিবদ্ধ করুন'
+                  : 'দৈনন্দিন আয় ও খরচের দ্রুত হিসাব লিপিবদ্ধ করুন'}
               </p>
             </div>
           </div>
@@ -263,34 +292,36 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
           </div>
         )}
 
-        {/* Clean 2-Tab Switcher (- Cash Out vs + Cash In) */}
-        <div className="grid grid-cols-2 gap-2 p-3 bg-slate-100/70 dark:bg-white/[0.02] border-b border-slate-200/80 dark:border-white/[0.06] text-sm font-semibold">
-          <button
-            type="button"
-            onClick={() => { setActiveMode('cash_out'); setCategory('Food & Groceries'); }}
-            className={`py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              isCashOut 
-                ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40 shadow-xs font-bold' 
-                : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-white/[0.05]'
-            }`}
-          >
-            <ArrowUpRight className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-            <span className="font-bold">- Cash Out (খরচ)</span>
-          </button>
+        {/* Clean 2-Tab Switcher (- Cash Out vs + Cash In) when not locked to a single mode */}
+        {!locked && (
+          <div className="grid grid-cols-2 gap-2 p-3 bg-slate-100/70 dark:bg-white/[0.02] border-b border-slate-200/80 dark:border-white/[0.06] text-sm font-semibold">
+            <button
+              type="button"
+              onClick={() => { setActiveMode('cash_out'); setCategory('Food & Groceries'); }}
+              className={`py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                isCashOut 
+                  ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/40 shadow-xs font-bold' 
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-white/[0.05]'
+              }`}
+            >
+              <ArrowUpRight className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              <span className="font-bold">- Cash Out (খরচ)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => { setActiveMode('cash_in'); setCategory('Salary'); }}
-            className={`py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              !isCashOut 
-                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40 shadow-xs font-bold' 
-                : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-white/[0.05]'
-            }`}
-          >
-            <ArrowDownLeft className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            <span className="font-bold">+ Cash In (আয়)</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => { setActiveMode('cash_in'); setCategory('Salary'); }}
+              className={`py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                !isCashOut 
+                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/40 shadow-xs font-bold' 
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-white/[0.05]'
+              }`}
+            >
+              <ArrowDownLeft className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-bold">+ Cash In (আয়)</span>
+            </button>
+          </div>
+        )}
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -299,21 +330,27 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
               WALLET / অ্যাকাউন্ট বা ওয়ালেট
             </label>
-            <div className="grid grid-cols-4 gap-2">
-              {DEFAULT_WALLETS.map(w => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => setWallet(w.id)}
-                  className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                    wallet === w.id
-                      ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                      : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07] text-slate-600 dark:text-slate-400 hover:border-slate-300'
-                  }`}
-                >
-                  <span className="text-[11px]">{w.badge}</span>
-                </button>
-              ))}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {wallets.map(w => {
+                const isSelected = wallet === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setWallet(w.id)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      isSelected
+                        ? isCashOut
+                          ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-300 shadow-xs'
+                          : 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                        : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07] text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-white/[0.15]'
+                    }`}
+                  >
+                    <WalletIcon iconName={w.icon} color={w.color} className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-[11px] truncate">{w.badge || w.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -338,22 +375,32 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
             />
           </div>
 
-          {/* Category Selector */}
+          {/* Category Selector (Mode & Theme Aware Stylish Dropdown) */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
-              CATEGORY / ক্যাটাগরি
-            </label>
-            <select
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                CATEGORY / ক্যাটাগরি
+              </label>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                isCashOut
+                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+              }`}>
+                {isCashOut ? 'খরচের খাত' : 'আয়ের খাত'}
+              </span>
+            </div>
+            <StylishSelect
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-emerald-500"
-            >
-              {isCashOut ? (
-                categories.expense.map(c => <option key={c.id} value={c.name}>{c.name}</option>)
-              ) : (
-                categories.income.map(c => <option key={c.id} value={c.name}>{c.name}</option>)
-              )}
-            </select>
+              onChange={(val) => setCategory(val)}
+              accentColor={isCashOut ? 'rose' : 'emerald'}
+              modeLabel={isCashOut ? '- Out' : '+ In'}
+              options={(isCashOut ? categories.expense : categories.income).map(c => ({
+                value: c.name,
+                label: c.name,
+                icon: c.icon,
+                color: c.color
+              }))}
+            />
           </div>
 
           {/* Person / Contact (Optional) */}
@@ -365,10 +412,12 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
               <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 w-4 h-4" />
               <input
                 type="text"
-                placeholder="যেমন: অফিস, ফ্রেন্ড, বাজার"
+                placeholder={isCashOut ? 'যেমন: অফিস, ফ্রেন্ড, বাজার' : 'যেমন: কোম্পানি, ক্লায়েন্ট, বন্ধু'}
                 value={personName}
                 onChange={(e) => setPersonName(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-600 focus:outline-hidden focus:border-emerald-500"
+                className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-600 focus:outline-hidden transition-colors ${
+                  isCashOut ? 'focus:border-rose-500' : 'focus:border-emerald-500'
+                }`}
               />
             </div>
           </div>
@@ -383,7 +432,9 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                  className={`w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white focus:outline-hidden transition-colors ${
+                    isCashOut ? 'focus:border-rose-500' : 'focus:border-emerald-500'
+                  }`}
                 />
               </div>
             </div>
@@ -393,10 +444,12 @@ const QuickEntryModal = ({ isOpen, onClose, defaultType = 'cash_out' }) => {
                 <FileText className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 w-4 h-4" />
                 <input
                   type="text"
-                  placeholder="যেমন: দুপুরের খাবার, রিকশা ভাড়া"
+                  placeholder={isCashOut ? 'যেমন: দুপুরের খাবার, রিকশা ভাড়া' : 'যেমন: মাসিক বেতন, প্রজেক্ট পেমেন্ট'}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-600 focus:outline-hidden focus:border-emerald-500"
+                  className={`w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-600 focus:outline-hidden transition-colors ${
+                    isCashOut ? 'focus:border-rose-500' : 'focus:border-emerald-500'
+                  }`}
                 />
               </div>
             </div>

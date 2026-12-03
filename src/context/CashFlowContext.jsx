@@ -6,9 +6,10 @@ import {
   collection, 
   doc, 
   onSnapshot, 
-  addDoc, 
+  setDoc,
   updateDoc, 
   deleteDoc, 
+  getDocs,
   writeBatch
 } from 'firebase/firestore';
 
@@ -17,10 +18,10 @@ const CashFlowContext = createContext();
 export const useCashFlow = () => useContext(CashFlowContext);
 
 export const DEFAULT_WALLETS = [
-  { id: 'cash', name: 'Cash in Hand', icon: 'Banknote', color: '#10b981', badge: 'ক্যাশ', bg: 'emerald' },
-  { id: 'bkash', name: 'bKash Wallet', icon: 'Smartphone', color: '#e2136e', badge: 'বিকাশ', bg: 'pink' },
-  { id: 'nagad', name: 'Nagad Wallet', icon: 'Zap', color: '#f97316', badge: 'নগদ', bg: 'orange' },
-  { id: 'bank', name: 'Bank Account', icon: 'Building2', color: '#0284c7', badge: 'ব্যাংক', bg: 'sky' },
+  { id: 'cash', name: 'Cash in Hand', type: 'cash', icon: 'Banknote', color: '#10b981', badge: 'ক্যাশ', bg: 'emerald' },
+  { id: 'bkash', name: 'bKash Wallet', type: 'mfs', icon: 'Smartphone', color: '#e2136e', badge: 'বিকাশ', bg: 'pink' },
+  { id: 'nagad', name: 'Nagad Wallet', type: 'mfs', icon: 'Zap', color: '#f97316', badge: 'নগদ', bg: 'orange' },
+  { id: 'bank', name: 'Bank Account', type: 'bank', icon: 'Building2', color: '#0284c7', badge: 'ব্যাংক', bg: 'sky' },
 ];
 
 export const DEFAULT_BUDGETS = {
@@ -122,6 +123,7 @@ export const CashFlowProvider = ({ children }) => {
   const [initialBalance, setInitialBalance] = useState(userProfile?.initialBalance || 0);
   const [soundEnabled, setSoundEnabled] = useState(() => sounds.isEnabled());
   const [wallets, setWallets] = useState(DEFAULT_WALLETS);
+  const [focusedWalletId, setFocusedWalletId] = useState('all');
   const [walletInitialBalances, setWalletInitialBalances] = useState({
     cash: userProfile?.initialBalance || 0,
     bkash: 0,
@@ -131,6 +133,17 @@ export const CashFlowProvider = ({ children }) => {
   const [budgets, setBudgets] = useState(DEFAULT_BUDGETS);
   const [savingsGoals, setSavingsGoals] = useState(DEFAULT_SAVINGS_GOALS);
   const [subscriptions, setSubscriptions] = useState(DEFAULT_SUBSCRIPTIONS);
+  const [dailyClosings, setDailyClosings] = useState([]);
+
+  // Helper to merge user-level settings/collections onto users/{uid}
+  const syncUserSettings = async (patch) => {
+    if (!uid) return;
+    try {
+      await setDoc(doc(db, 'users', uid), patch, { merge: true });
+    } catch (e) {
+      console.warn('Firestore settings sync:', e);
+    }
+  };
 
   // Helper to persist local cache
   const saveLocalCache = (key, data) => {
@@ -173,12 +186,8 @@ export const CashFlowProvider = ({ children }) => {
     setTheme(nextTheme);
     localStorage.setItem('cashflow_theme_global', nextTheme);
     saveLocalCache('theme', nextTheme);
-    if (uid && !uid.includes('demo')) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { theme: nextTheme });
-      } catch (e) {
-        console.warn('Theme firestore sync:', e);
-      }
+    if (uid) {
+      await syncUserSettings({ theme: nextTheme });
     }
   };
 
@@ -190,6 +199,14 @@ export const CashFlowProvider = ({ children }) => {
       setShops([]);
       setShopEntries([]);
       setContacts([]);
+      setDailyClosings([]);
+      setWallets(DEFAULT_WALLETS);
+      setWalletInitialBalances({ cash: 0, bkash: 0, nagad: 0, bank: 0 });
+      setBudgets(DEFAULT_BUDGETS);
+      setSavingsGoals(DEFAULT_SAVINGS_GOALS);
+      setSubscriptions(DEFAULT_SUBSCRIPTIONS);
+      setCategories({ expense: DEFAULT_EXPENSE_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES });
+      setInitialBalance(0);
       return;
     }
 
@@ -213,6 +230,11 @@ export const CashFlowProvider = ({ children }) => {
     setInitialBalance(cachedInitBal);
     setCategories(cachedCategories);
 
+    const cachedWallets = loadLocalCache('wallets', DEFAULT_WALLETS);
+    const normalizedWallets = (Array.isArray(cachedWallets) && cachedWallets.length > 0 ? cachedWallets : DEFAULT_WALLETS).map(w => ({
+      ...w,
+      type: w.type || (w.id === 'cash' ? 'cash' : (w.id === 'bkash' || w.id === 'nagad' ? 'mfs' : 'bank'))
+    }));
     const cachedWalletsBal = loadLocalCache('wallet_initial_balances', {
       cash: cachedInitBal || 0,
       bkash: 0,
@@ -222,19 +244,14 @@ export const CashFlowProvider = ({ children }) => {
     const cachedBudgets = loadLocalCache('budgets', DEFAULT_BUDGETS);
     const cachedGoals = loadLocalCache('savings_goals', DEFAULT_SAVINGS_GOALS);
     const cachedSubs = loadLocalCache('subscriptions', DEFAULT_SUBSCRIPTIONS);
+    const cachedClosings = loadLocalCache('daily_closings', []);
 
+    setWallets(normalizedWallets);
     setWalletInitialBalances(cachedWalletsBal);
     setBudgets(cachedBudgets);
     setSavingsGoals(cachedGoals);
     setSubscriptions(cachedSubs);
-
-    // Auto-seed demo data if freshly logged in demo user
-    if (cachedTx.length === 0 && uid.includes('demo') && !localStorage.getItem('cashflow_seeded_' + uid)) {
-      localStorage.setItem('cashflow_seeded_' + uid, 'true');
-      setTimeout(() => {
-        loadSampleDemoData();
-      }, 100);
-    }
+    setDailyClosings(cachedClosings);
 
     // 2. Try setting up real-time Firestore listeners
     let unsubTx = () => {};
@@ -242,56 +259,55 @@ export const CashFlowProvider = ({ children }) => {
     let unsubShops = () => {};
     let unsubShopEntries = () => {};
     let unsubContacts = () => {};
+    let unsubClosings = () => {};
     let unsubUser = () => {};
 
     try {
       const txColRef = collection(db, 'users', uid, 'transactions');
       unsubTx = onSnapshot(txColRef, (snap) => {
-        if (!snap.empty) {
-          const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          data.sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt));
-          setTransactions(data);
-          saveLocalCache('transactions', data);
-        }
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        data.sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt));
+        setTransactions(data);
+        saveLocalCache('transactions', data);
       }, (err) => console.warn('Tx listener fallback to local:', err));
 
       const loanColRef = collection(db, 'users', uid, 'loans');
       unsubLoans = onSnapshot(loanColRef, (snap) => {
-        if (!snap.empty) {
-          const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          data.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-          setLoans(data);
-          saveLocalCache('loans', data);
-        }
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        data.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setLoans(data);
+        saveLocalCache('loans', data);
       }, (err) => console.warn('Loan listener fallback:', err));
 
       const shopColRef = collection(db, 'users', uid, 'shops');
       unsubShops = onSnapshot(shopColRef, (snap) => {
-        if (!snap.empty) {
-          const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          setShops(data);
-          saveLocalCache('shops', data);
-        }
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        setShops(data);
+        saveLocalCache('shops', data);
       }, (err) => console.warn('Shop listener fallback:', err));
 
       const shopEntryRef = collection(db, 'users', uid, 'shop_entries');
       unsubShopEntries = onSnapshot(shopEntryRef, (snap) => {
-        if (!snap.empty) {
-          const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          data.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-          setShopEntries(data);
-          saveLocalCache('shop_entries', data);
-        }
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        data.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+        setShopEntries(data);
+        saveLocalCache('shop_entries', data);
       }, (err) => console.warn('Shop entries fallback:', err));
 
       const contactColRef = collection(db, 'users', uid, 'contacts');
       unsubContacts = onSnapshot(contactColRef, (snap) => {
-        if (!snap.empty) {
-          const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          setContacts(data);
-          saveLocalCache('contacts', data);
-        }
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        setContacts(data);
+        saveLocalCache('contacts', data);
       }, (err) => console.warn('Contact listener fallback:', err));
+
+      const closingColRef = collection(db, 'users', uid, 'daily_closings');
+      unsubClosings = onSnapshot(closingColRef, (snap) => {
+        const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        data.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+        setDailyClosings(data);
+        saveLocalCache('daily_closings', data);
+      }, (err) => console.warn('Closings listener fallback:', err));
 
       const userDocRef = doc(db, 'users', uid);
       unsubUser = onSnapshot(userDocRef, (snap) => {
@@ -302,6 +318,30 @@ export const CashFlowProvider = ({ children }) => {
             saveLocalCache('initialBalance', uData.initialBalance);
           }
           if (uData.theme) setTheme(uData.theme);
+          if (Array.isArray(uData.wallets) && uData.wallets.length > 0) {
+            setWallets(uData.wallets);
+            saveLocalCache('wallets', uData.wallets);
+          }
+          if (uData.walletInitialBalances && typeof uData.walletInitialBalances === 'object') {
+            setWalletInitialBalances(uData.walletInitialBalances);
+            saveLocalCache('wallet_initial_balances', uData.walletInitialBalances);
+          }
+          if (uData.budgets && typeof uData.budgets === 'object') {
+            setBudgets(uData.budgets);
+            saveLocalCache('budgets', uData.budgets);
+          }
+          if (Array.isArray(uData.savingsGoals)) {
+            setSavingsGoals(uData.savingsGoals);
+            saveLocalCache('savings_goals', uData.savingsGoals);
+          }
+          if (Array.isArray(uData.subscriptions)) {
+            setSubscriptions(uData.subscriptions);
+            saveLocalCache('subscriptions', uData.subscriptions);
+          }
+          if (uData.categories?.expense && uData.categories?.income) {
+            setCategories(uData.categories);
+            saveLocalCache('categories', uData.categories);
+          }
         }
       }, (err) => console.warn('User listener fallback:', err));
     } catch (e) {
@@ -314,6 +354,7 @@ export const CashFlowProvider = ({ children }) => {
       unsubShops();
       unsubShopEntries();
       unsubContacts();
+      unsubClosings();
       unsubUser();
     };
   }, [uid]);
@@ -336,13 +377,23 @@ export const CashFlowProvider = ({ children }) => {
     const todayStr = new Date().toISOString().split('T')[0];
     const currentMonthStr = todayStr.substring(0, 7);
 
-    // Multi-Wallet Balances
-    const walletBalances = {
-      cash: Number(walletInitialBalances.cash) || Number(initialBalance) || 0,
-      bkash: Number(walletInitialBalances.bkash) || 0,
-      nagad: Number(walletInitialBalances.nagad) || 0,
-      bank: Number(walletInitialBalances.bank) || 0,
-    };
+    // Multi-Wallet Balances (dynamic across all user wallets & banks)
+    const walletBalances = {};
+    const walletStats = {};
+    wallets.forEach(w => {
+      const initVal = w.id === 'cash'
+        ? (walletInitialBalances.cash !== undefined ? Number(walletInitialBalances.cash) || 0 : Number(initialBalance) || 0)
+        : (Number(walletInitialBalances[w.id]) || 0);
+      walletBalances[w.id] = initVal;
+      walletStats[w.id] = {
+        initial: initVal,
+        totalIn: 0,
+        totalOut: 0,
+        transferIn: 0,
+        transferOut: 0,
+        txCount: 0
+      };
+    });
 
     // Category Spending Tracker for current month
     const categorySpentThisMonth = {};
@@ -353,12 +404,20 @@ export const CashFlowProvider = ({ children }) => {
       const txDateStr = (tx.date || '').split('T')[0];
       const txMonthStr = txDateStr.substring(0, 7);
 
-      // Handle Wallet Transfer
+      // Handle Wallet Transfer (neutral to total Income/Expense, moves balance fromWallet -> toWallet)
       if (tx.subType === 'wallet_transfer') {
         const fromW = tx.fromWallet || 'cash';
         const toW = tx.toWallet || 'bkash';
-        if (walletBalances[fromW] !== undefined) walletBalances[fromW] -= amt;
-        if (walletBalances[toW] !== undefined) walletBalances[toW] += amt;
+        if (walletBalances[fromW] !== undefined) {
+          walletBalances[fromW] -= amt;
+          walletStats[fromW].transferOut += amt;
+          walletStats[fromW].txCount++;
+        }
+        if (walletBalances[toW] !== undefined) {
+          walletBalances[toW] += amt;
+          walletStats[toW].transferIn += amt;
+          walletStats[toW].txCount++;
+        }
         return;
       }
 
@@ -366,7 +425,11 @@ export const CashFlowProvider = ({ children }) => {
         totalCashIn += amt;
         if (txDateStr === todayStr) todayIn += amt;
         if (txMonthStr === currentMonthStr) monthIn += amt;
-        if (walletBalances[w] !== undefined) walletBalances[w] += amt;
+        if (walletBalances[w] !== undefined) {
+          walletBalances[w] += amt;
+          walletStats[w].totalIn += amt;
+          walletStats[w].txCount++;
+        }
 
         if (tx.subType === 'real_income') {
           realIncome += amt;
@@ -381,7 +444,11 @@ export const CashFlowProvider = ({ children }) => {
         totalCashOut += amt;
         if (txDateStr === todayStr) todayOut += amt;
         if (txMonthStr === currentMonthStr) monthOut += amt;
-        if (walletBalances[w] !== undefined) walletBalances[w] -= amt;
+        if (walletBalances[w] !== undefined) {
+          walletBalances[w] -= amt;
+          walletStats[w].totalOut += amt;
+          walletStats[w].txCount++;
+        }
 
         if (txMonthStr === currentMonthStr) {
           const cat = (tx.category || 'other').toLowerCase();
@@ -439,8 +506,8 @@ export const CashFlowProvider = ({ children }) => {
       totalPaidToShops += Number(shop.totalPaid) || 0;
     });
 
-    // Net cash in hand = sum of all 4 wallets
-    const netCashInHand = walletBalances.cash + walletBalances.bkash + walletBalances.nagad + walletBalances.bank;
+    // Net cash in hand = sum of all wallets
+    const netCashInHand = Object.values(walletBalances).reduce((sum, v) => sum + (Number(v) || 0), 0);
 
     // Category Budgets Status
     const categoryBudgetsStatus = Object.entries(budgets).map(([catId, limit]) => {
@@ -563,11 +630,11 @@ export const CashFlowProvider = ({ children }) => {
       }
     });
 
-    // 4. Daily Cash Closing Reminder
+    // 4. Daily Cash Closing Reminder (uid-scoped)
     const todayDateStr = now.toISOString().split('T')[0];
     let lastClosingDate = null;
     try {
-      lastClosingDate = localStorage.getItem('cashflow_last_closing_date');
+      lastClosingDate = uid ? localStorage.getItem(`cashflow_last_closing_date_${uid}`) : null;
     } catch (e) {}
 
     const hasTodayTransactions = (todayIn > 0 || todayOut > 0);
@@ -609,10 +676,11 @@ export const CashFlowProvider = ({ children }) => {
       registeredShopsCount: shops.length,
       netCashInHand,
       walletBalances,
+      walletStats,
       categoryBudgetsStatus,
       dashboardReminders
     };
-  }, [transactions, loans, shops, initialBalance, walletInitialBalances, budgets, subscriptions, savingsGoals, categories]);
+  }, [transactions, loans, shops, initialBalance, wallets, walletInitialBalances, budgets, subscriptions, savingsGoals, categories]);
 
   // Action: Add Transaction
   const addTransaction = async (data) => {
@@ -637,9 +705,9 @@ export const CashFlowProvider = ({ children }) => {
     setTransactions(updated);
     saveLocalCache('transactions', updated);
 
-    // Cloud firestore sync
+    // Cloud firestore sync using deterministic ID
     try {
-      await addDoc(collection(db, 'users', uid, 'transactions'), newTx);
+      await setDoc(doc(db, 'users', uid, 'transactions', newTx.id), newTx);
     } catch (e) {
       console.warn('Firestore addTx offline/restricted:', e);
     }
@@ -669,21 +737,28 @@ export const CashFlowProvider = ({ children }) => {
     return next;
   };
 
-  // Action: Wallet Transfer
-  const transferWallet = async ({ fromWallet, toWallet, amount, note }) => {
+  // Action: Wallet Transfer (e.g., Bank -> Cash in Hand, bKash -> Bank)
+  const transferWallet = async ({ fromWallet, toWallet, amount, note, date }) => {
     if (!uid) return;
     const numAmt = Number(amount);
     if (numAmt <= 0) return;
     sounds.playClick();
+    const fromObj = wallets.find(w => w.id === fromWallet);
+    const toObj = wallets.find(w => w.id === toWallet);
+    const fromLabel = fromObj ? (fromObj.badge || fromObj.name) : fromWallet.toUpperCase();
+    const toLabel = toObj ? (toObj.badge || toObj.name) : toWallet.toUpperCase();
+
     const tx = {
-      type: 'cash_out',
+      type: 'transfer',
       subType: 'wallet_transfer',
       fromWallet,
       toWallet,
+      fromWalletName: fromObj?.name || fromLabel,
+      toWalletName: toObj?.name || toLabel,
       category: 'Wallet Transfer',
       amount: numAmt,
-      note: note || `Transfer: ${fromWallet.toUpperCase()} ➔ ${toWallet.toUpperCase()}`,
-      date: new Date().toISOString()
+      note: note || `${fromLabel} ➔ ${toLabel}`,
+      date: date || new Date().toISOString()
     };
     await addTransaction(tx);
   };
@@ -692,6 +767,100 @@ export const CashFlowProvider = ({ children }) => {
   const updateWalletInitialBalances = (newBalances) => {
     setWalletInitialBalances(newBalances);
     saveLocalCache('wallet_initial_balances', newBalances);
+    const patch = { walletInitialBalances: newBalances };
+    if (newBalances.cash !== undefined) {
+      const cashInit = Number(newBalances.cash) || 0;
+      setInitialBalance(cashInit);
+      saveLocalCache('initialBalance', cashInit);
+      patch.initialBalance = cashInit;
+    }
+    syncUserSettings(patch);
+    sounds.playClick();
+  };
+
+  // Action: Add New Wallet / Bank Account
+  const addWallet = ({ name, badge, type = 'bank', icon = 'Building2', color = '#0284c7', accountNumber = '', initialAmount = 0 }) => {
+    if (!name?.trim()) return null;
+    const id = `wallet_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+    const newWallet = {
+      id,
+      name: name.trim(),
+      badge: (badge || name).trim(),
+      type,
+      icon,
+      color,
+      accountNumber: accountNumber.trim()
+    };
+    const updatedWallets = [...wallets, newWallet];
+    setWallets(updatedWallets);
+    saveLocalCache('wallets', updatedWallets);
+
+    const updatedBalances = {
+      ...walletInitialBalances,
+      [id]: Number(initialAmount) || 0
+    };
+    setWalletInitialBalances(updatedBalances);
+    saveLocalCache('wallet_initial_balances', updatedBalances);
+    syncUserSettings({ wallets: updatedWallets, walletInitialBalances: updatedBalances });
+    sounds.playCashIn();
+    return id;
+  };
+
+  // Action: Update Wallet Info & Balance
+  const updateWallet = (walletId, { name, badge, type, icon, color, accountNumber, targetCurrentBalance, initialAmount }) => {
+    const updatedWallets = wallets.map(w => {
+      if (w.id !== walletId) return w;
+      return {
+        ...w,
+        ...(name !== undefined ? { name: name.trim() } : {}),
+        ...(badge !== undefined ? { badge: badge.trim() } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(icon !== undefined ? { icon } : {}),
+        ...(color !== undefined ? { color } : {}),
+        ...(accountNumber !== undefined ? { accountNumber: accountNumber.trim() } : {})
+      };
+    });
+    setWallets(updatedWallets);
+    saveLocalCache('wallets', updatedWallets);
+    syncUserSettings({ wallets: updatedWallets });
+
+    // If user entered a direct target live balance, adjust opening balance offset so live balance matches exact target
+    if (targetCurrentBalance !== undefined && targetCurrentBalance !== '' && targetCurrentBalance !== null) {
+      const currentLive = Number(stats.walletBalances?.[walletId]) || 0;
+      const currentInit = walletId === 'cash'
+        ? (walletInitialBalances.cash !== undefined ? Number(walletInitialBalances.cash) || 0 : Number(initialBalance) || 0)
+        : (Number(walletInitialBalances[walletId]) || 0);
+      const nextInit = currentInit + (Number(targetCurrentBalance) - currentLive);
+      updateWalletInitialBalances({
+        ...walletInitialBalances,
+        [walletId]: nextInit
+      });
+    } else if (initialAmount !== undefined && initialAmount !== '') {
+      const nextInit = Number(initialAmount) || 0;
+      updateWalletInitialBalances({
+        ...walletInitialBalances,
+        [walletId]: nextInit
+      });
+    } else {
+      sounds.playClick();
+    }
+  };
+
+  // Action: Delete Custom Wallet
+  const deleteWallet = (walletId) => {
+    if (walletId === 'cash') return;
+    const updatedWallets = wallets.filter(w => w.id !== walletId);
+    setWallets(updatedWallets);
+    saveLocalCache('wallets', updatedWallets);
+
+    const updatedBalances = { ...walletInitialBalances };
+    delete updatedBalances[walletId];
+    setWalletInitialBalances(updatedBalances);
+    saveLocalCache('wallet_initial_balances', updatedBalances);
+    syncUserSettings({ wallets: updatedWallets, walletInitialBalances: updatedBalances });
+    if (focusedWalletId === walletId) {
+      setFocusedWalletId('all');
+    }
     sounds.playClick();
   };
 
@@ -700,6 +869,7 @@ export const CashFlowProvider = ({ children }) => {
     const updated = { ...budgets, [categoryId]: Number(limit) || 0 };
     setBudgets(updated);
     saveLocalCache('budgets', updated);
+    syncUserSettings({ budgets: updated });
     sounds.playClick();
   };
 
@@ -715,6 +885,7 @@ export const CashFlowProvider = ({ children }) => {
     const updated = [...savingsGoals, newGoal];
     setSavingsGoals(updated);
     saveLocalCache('savings_goals', updated);
+    syncUserSettings({ savingsGoals: updated });
     sounds.playCashIn();
   };
 
@@ -731,6 +902,7 @@ export const CashFlowProvider = ({ children }) => {
     });
     setSavingsGoals(updated);
     saveLocalCache('savings_goals', updated);
+    syncUserSettings({ savingsGoals: updated });
 
     await addTransaction({
       type: 'cash_out',
@@ -748,6 +920,7 @@ export const CashFlowProvider = ({ children }) => {
     const updated = savingsGoals.filter(g => g.id !== goalId);
     setSavingsGoals(updated);
     saveLocalCache('savings_goals', updated);
+    syncUserSettings({ savingsGoals: updated });
     sounds.playClick();
   };
 
@@ -763,6 +936,7 @@ export const CashFlowProvider = ({ children }) => {
     const updated = [...subscriptions, newSub];
     setSubscriptions(updated);
     saveLocalCache('subscriptions', updated);
+    syncUserSettings({ subscriptions: updated });
     sounds.playClick();
   };
 
@@ -780,6 +954,7 @@ export const CashFlowProvider = ({ children }) => {
     });
     setSubscriptions(updated);
     saveLocalCache('subscriptions', updated);
+    syncUserSettings({ subscriptions: updated });
 
     const w = paymentWallet || sub.wallet || 'cash';
     await addTransaction({
@@ -798,7 +973,36 @@ export const CashFlowProvider = ({ children }) => {
     const updated = subscriptions.filter(s => s.id !== subId);
     setSubscriptions(updated);
     saveLocalCache('subscriptions', updated);
+    syncUserSettings({ subscriptions: updated });
     sounds.playClick();
+  };
+
+  // Action: Add / Delete Daily Closing (uid-scoped & Firestore synced)
+  const addDailyClosing = async (record) => {
+    if (!uid) return;
+    const updated = [record, ...dailyClosings];
+    setDailyClosings(updated);
+    saveLocalCache('daily_closings', updated);
+    try {
+      localStorage.setItem(`cashflow_last_closing_date_${uid}`, new Date().toISOString().split('T')[0]);
+    } catch (e) {}
+    try {
+      await setDoc(doc(db, 'users', uid, 'daily_closings', record.id), record);
+    } catch (e) {
+      console.warn('Firestore addDailyClosing:', e);
+    }
+  };
+
+  const deleteDailyClosing = async (closingId) => {
+    if (!uid) return;
+    const updated = dailyClosings.filter(c => c.id !== closingId);
+    setDailyClosings(updated);
+    saveLocalCache('daily_closings', updated);
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'daily_closings', closingId));
+    } catch (e) {
+      console.warn('Firestore deleteDailyClosing:', e);
+    }
   };
 
   // Action: Update Initial Balance
@@ -807,12 +1011,12 @@ export const CashFlowProvider = ({ children }) => {
     setInitialBalance(val);
     saveLocalCache('initialBalance', val);
 
+    const updatedBalances = { ...walletInitialBalances, cash: val };
+    setWalletInitialBalances(updatedBalances);
+    saveLocalCache('wallet_initial_balances', updatedBalances);
+
     if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { initialBalance: val });
-      } catch (e) {
-        console.warn('Firestore updateInitialBalance:', e);
-      }
+      await syncUserSettings({ initialBalance: val, walletInitialBalances: updatedBalances });
     }
   };
 
@@ -865,9 +1069,9 @@ export const CashFlowProvider = ({ children }) => {
     // Auto-sync contact
     await syncContact(personName, phone);
 
-    // Try Firestore
+    // Try Firestore using deterministic ID
     try {
-      await addDoc(collection(db, 'users', uid, 'loans'), loanData);
+      await setDoc(doc(db, 'users', uid, 'loans', loanData.id), loanData);
     } catch (e) {
       console.warn('Firestore addLoan:', e);
     }
@@ -963,7 +1167,7 @@ export const CashFlowProvider = ({ children }) => {
     saveLocalCache('shops', updated);
 
     try {
-      await addDoc(collection(db, 'users', uid, 'shops'), shopData);
+      await setDoc(doc(db, 'users', uid, 'shops', shopData.id), shopData);
     } catch (e) {
       console.warn('Firestore addShop:', e);
     }
@@ -1007,7 +1211,7 @@ export const CashFlowProvider = ({ children }) => {
         currentDue: newDue,
         totalBought: newBought
       });
-      await addDoc(collection(db, 'users', uid, 'shop_entries'), entry);
+      await setDoc(doc(db, 'users', uid, 'shop_entries', entry.id), entry);
     } catch (e) {
       console.warn('Firestore shop purchase:', e);
     }
@@ -1060,7 +1264,7 @@ export const CashFlowProvider = ({ children }) => {
         currentDue: newDue,
         totalPaid: newPaid
       });
-      await addDoc(collection(db, 'users', uid, 'shop_entries'), entry);
+      await setDoc(doc(db, 'users', uid, 'shop_entries', entry.id), entry);
     } catch (e) {
       console.warn('Firestore shop payment:', e);
     }
@@ -1097,7 +1301,7 @@ export const CashFlowProvider = ({ children }) => {
       saveLocalCache('contacts', updated);
 
       try {
-        await addDoc(collection(db, 'users', uid, 'contacts'), newContact);
+        await setDoc(doc(db, 'users', uid, 'contacts', newContact.id), newContact);
       } catch (e) {
         console.warn('Firestore syncContact:', e);
       }
@@ -1112,6 +1316,7 @@ export const CashFlowProvider = ({ children }) => {
         [type]: [...prev[type], { ...category, id: `cat_${Date.now()}` }]
       };
       saveLocalCache('categories', updated);
+      syncUserSettings({ categories: updated });
       return updated;
     });
   };
@@ -1216,11 +1421,20 @@ export const CashFlowProvider = ({ children }) => {
     setTransactions(sampleTx);
     saveLocalCache('transactions', sampleTx);
 
-    // Attempt Firebase batch write if connected
+    // Attempt Firebase batch write with deterministic IDs
     try {
       const batch = writeBatch(db);
+      for (const c of sampleContacts) {
+        batch.set(doc(db, 'users', uid, 'contacts', c.id), c);
+      }
+      for (const s of sampleShops) {
+        batch.set(doc(db, 'users', uid, 'shops', s.id), s);
+      }
+      for (const l of sampleLoans) {
+        batch.set(doc(db, 'users', uid, 'loans', l.id), l);
+      }
       for (const tx of sampleTx) {
-        batch.set(doc(collection(db, 'users', uid, 'transactions')), tx);
+        batch.set(doc(db, 'users', uid, 'transactions', tx.id), tx);
       }
       await batch.commit();
     } catch (e) {
@@ -1236,25 +1450,46 @@ export const CashFlowProvider = ({ children }) => {
     setShops([]);
     setShopEntries([]);
     setContacts([]);
-    updateInitialBalance(0);
+    setDailyClosings([]);
+    await updateInitialBalance(0);
 
     saveLocalCache('transactions', []);
     saveLocalCache('loans', []);
     saveLocalCache('shops', []);
     saveLocalCache('shop_entries', []);
     saveLocalCache('contacts', []);
+    saveLocalCache('daily_closings', []);
     saveLocalCache('initialBalance', 0);
+
+    try {
+      const colNames = ['transactions', 'loans', 'shops', 'shop_entries', 'contacts', 'daily_closings'];
+      const batch = writeBatch(db);
+      for (const colName of colNames) {
+        const snap = await getDocs(collection(db, 'users', uid, colName));
+        snap.docs.forEach(d => batch.delete(d.ref));
+      }
+      await batch.commit();
+    } catch (e) {
+      console.warn('Firestore clearAllData:', e);
+    }
   };
 
   // Action: Export Full JSON Backup
   const exportBackupJSON = () => {
     const backup = {
-      version: '1.0.0',
+      version: '1.2.0',
       exportedAt: new Date().toISOString(),
       user: {
         initialBalance,
         theme
       },
+      wallets,
+      walletInitialBalances,
+      budgets,
+      savingsGoals,
+      subscriptions,
+      categories,
+      dailyClosings,
       transactions,
       loans,
       shops,
@@ -1275,20 +1510,91 @@ export const CashFlowProvider = ({ children }) => {
     if (!uid) return;
     try {
       const data = JSON.parse(jsonString);
+      const settingsPatch = {};
       if (data.user?.initialBalance !== undefined) {
         await updateInitialBalance(data.user.initialBalance);
       }
+      if (Array.isArray(data.wallets) && data.wallets.length > 0) {
+        setWallets(data.wallets);
+        saveLocalCache('wallets', data.wallets);
+        settingsPatch.wallets = data.wallets;
+      }
+      if (data.walletInitialBalances && typeof data.walletInitialBalances === 'object') {
+        setWalletInitialBalances(data.walletInitialBalances);
+        saveLocalCache('wallet_initial_balances', data.walletInitialBalances);
+        settingsPatch.walletInitialBalances = data.walletInitialBalances;
+      }
+      if (data.budgets && typeof data.budgets === 'object') {
+        setBudgets(data.budgets);
+        saveLocalCache('budgets', data.budgets);
+        settingsPatch.budgets = data.budgets;
+      }
+      if (Array.isArray(data.savingsGoals)) {
+        setSavingsGoals(data.savingsGoals);
+        saveLocalCache('savings_goals', data.savingsGoals);
+        settingsPatch.savingsGoals = data.savingsGoals;
+      }
+      if (Array.isArray(data.subscriptions)) {
+        setSubscriptions(data.subscriptions);
+        saveLocalCache('subscriptions', data.subscriptions);
+        settingsPatch.subscriptions = data.subscriptions;
+      }
+      if (data.categories?.expense && data.categories?.income) {
+        setCategories(data.categories);
+        saveLocalCache('categories', data.categories);
+        settingsPatch.categories = data.categories;
+      }
+      if (Object.keys(settingsPatch).length > 0) {
+        await syncUserSettings(settingsPatch);
+      }
+
+      const batch = writeBatch(db);
       if (Array.isArray(data.transactions)) {
         setTransactions(data.transactions);
         saveLocalCache('transactions', data.transactions);
+        data.transactions.forEach(t => {
+          if (t?.id) batch.set(doc(db, 'users', uid, 'transactions', t.id), t);
+        });
       }
       if (Array.isArray(data.loans)) {
         setLoans(data.loans);
         saveLocalCache('loans', data.loans);
+        data.loans.forEach(l => {
+          if (l?.id) batch.set(doc(db, 'users', uid, 'loans', l.id), l);
+        });
       }
       if (Array.isArray(data.shops)) {
         setShops(data.shops);
         saveLocalCache('shops', data.shops);
+        data.shops.forEach(s => {
+          if (s?.id) batch.set(doc(db, 'users', uid, 'shops', s.id), s);
+        });
+      }
+      if (Array.isArray(data.shopEntries)) {
+        setShopEntries(data.shopEntries);
+        saveLocalCache('shop_entries', data.shopEntries);
+        data.shopEntries.forEach(se => {
+          if (se?.id) batch.set(doc(db, 'users', uid, 'shop_entries', se.id), se);
+        });
+      }
+      if (Array.isArray(data.contacts)) {
+        setContacts(data.contacts);
+        saveLocalCache('contacts', data.contacts);
+        data.contacts.forEach(c => {
+          if (c?.id) batch.set(doc(db, 'users', uid, 'contacts', c.id), c);
+        });
+      }
+      if (Array.isArray(data.dailyClosings)) {
+        setDailyClosings(data.dailyClosings);
+        saveLocalCache('daily_closings', data.dailyClosings);
+        data.dailyClosings.forEach(dc => {
+          if (dc?.id) batch.set(doc(db, 'users', uid, 'daily_closings', dc.id), dc);
+        });
+      }
+      try {
+        await batch.commit();
+      } catch (e) {
+        console.warn('Firestore backup batch sync:', e);
       }
       return true;
     } catch (e) {
@@ -1329,6 +1635,11 @@ export const CashFlowProvider = ({ children }) => {
     wallets,
     walletInitialBalances,
     updateWalletInitialBalances,
+    addWallet,
+    updateWallet,
+    deleteWallet,
+    focusedWalletId,
+    setFocusedWalletId,
     transferWallet,
     // Category Budgets
     budgets,
@@ -1343,6 +1654,10 @@ export const CashFlowProvider = ({ children }) => {
     addSubscription,
     paySubscription,
     deleteSubscription,
+    // Daily Closings
+    dailyClosings,
+    addDailyClosing,
+    deleteDailyClosing,
     // Sound Effects
     soundEnabled,
     toggleSound

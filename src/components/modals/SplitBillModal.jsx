@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useCashFlow, DEFAULT_WALLETS } from '../../context/CashFlowContext';
+import { useCashFlow } from '../../context/CashFlowContext';
 import { 
   Users, 
   X, 
@@ -14,7 +14,7 @@ import {
 import confetti from 'canvas-confetti';
 
 const SplitBillModal = ({ isOpen, onClose }) => {
-  const { addTransaction, addLoan, contacts } = useCashFlow();
+  const { addTransaction, addLoan, wallets } = useCashFlow();
 
   const [billTitle, setBillTitle] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
@@ -98,9 +98,9 @@ const SplitBillModal = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
       <div 
-        className="w-full max-w-lg bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden card-3d relative"
+        className="w-full max-w-lg bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-white/[0.09] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden pb-safe card-3d relative animate-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -168,19 +168,19 @@ const SplitBillModal = ({ isOpen, onClose }) => {
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
               আপনি কোন ওয়ালেট থেকে পুরো বিল দিয়েছেন?
             </label>
-            <div className="grid grid-cols-4 gap-2">
-              {DEFAULT_WALLETS.map(w => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {wallets.map(w => (
                 <button
                   key={w.id}
                   type="button"
                   onClick={() => setWallet(w.id)}
-                  className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all cursor-pointer text-center ${
+                  className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all cursor-pointer text-center truncate ${
                     wallet === w.id
                       ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-300 shadow-xs'
                       : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07] text-slate-600 dark:text-slate-400'
                   }`}
                 >
-                  {w.badge}
+                  {w.badge || w.name}
                 </button>
               ))}
             </div>

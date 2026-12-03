@@ -11,9 +11,13 @@ import {
   Smartphone
 } from 'lucide-react';
 import sounds from '../utils/soundEffects';
-import { isBiometricsAvailable, verifyDeviceBiometric } from '../utils/webAuthn';
+import { isBiometricsAvailable } from '../utils/webAuthn';
+import { useAlert } from '../context/AlertContext';
+import { useLock } from '../context/LockContext';
 
 const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
+  const { showConfirm } = useAlert();
+  const { verifyPin, biometricEnabled, testBiometric } = useLock();
   const [pin, setPin] = useState('');
   const [isError, setIsError] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -28,9 +32,8 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
       const available = await isBiometricsAvailable();
       if (isMounted) {
         setHasBiometrics(available);
-        const bioEnabled = localStorage.getItem('cashflow_biometric_enabled') === 'true';
         // Auto-prompt biometric if user previously enabled it
-        if (available && bioEnabled) {
+        if (available && biometricEnabled) {
           handleBiometricUnlock();
         }
       }
@@ -43,7 +46,7 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
     setBiometricLoading(true);
     setErrorMessage('');
     try {
-      const verified = await verifyDeviceBiometric();
+      const verified = await testBiometric();
       if (verified) {
         sounds.playCashIn();
         setIsSuccess(true);
@@ -70,8 +73,7 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
 
     // Auto verify when 4th digit entered
     if (newPin.length === 4) {
-      const savedPin = localStorage.getItem('cashflow_pin');
-      if (newPin === savedPin) {
+      if (verifyPin(newPin)) {
         sounds.playCashIn();
         setIsSuccess(true);
         setTimeout(() => {
@@ -87,7 +89,7 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
         }, 700);
       }
     }
-  }, [pin, isSuccess, onUnlock]);
+  }, [pin, isSuccess, onUnlock, verifyPin]);
 
   const handleDelete = useCallback(() => {
     sounds.playClick();
@@ -109,7 +111,7 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
   }, [handleKeyPress, handleDelete]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060911]/90 backdrop-blur-2xl animate-fadeIn select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe overflow-y-auto bg-[#060911]/90 backdrop-blur-2xl animate-fadeIn select-none">
       {/* Background ambient lighting */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -230,14 +232,22 @@ const InDisplayLockScreen = ({ onUnlock, onLogout }) => {
           {onLogout && (
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('আপনি কি অ্যাকাউন্ট থেকে লগআউট করতে চান?')) {
+              onClick={async () => {
+                const ok = await showConfirm({
+                  title: 'পিন ভুলে গেছেন?',
+                  message: 'ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করলে লক খুলে যাবে এবং সাথে সাথেই নতুন ৪-ডিজিট পিন সেট করতে পারবেন।',
+                  type: 'info',
+                  confirmText: 'পাসওয়ার্ড দিয়ে লগইন করুন',
+                  cancelText: 'থাকুন'
+                });
+                if (ok) {
+                  localStorage.setItem('cashflow_forgot_pin_flow', 'true');
                   onLogout();
                 }
               }}
-              className="text-[11px] text-slate-500 hover:text-slate-300 underline underline-offset-2 transition-colors cursor-pointer mt-1"
+              className="text-[11px] text-slate-400 hover:text-emerald-400 underline underline-offset-2 transition-colors cursor-pointer mt-1"
             >
-              পিন ভুলে গেছেন? লগআউট করুন
+              পিন ভুলে গেছেন? ইমেইল ও পাসওয়ার্ড দিয়ে রিসেট করুন
             </button>
           )}
         </div>

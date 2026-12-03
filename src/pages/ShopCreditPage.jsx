@@ -254,8 +254,8 @@ const ShopCreditPage = () => {
                         entries.map(e => (
                           <div key={e.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-200 dark:border-slate-900 last:border-0">
                             <div>
-                              <span className={`font-semibold ${e.type === 'purchase' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                                {e.type === 'purchase' ? 'Bought on credit' : 'Due paid'}
+                              <span className={`font-semibold ${e.type === 'credit_purchase' || e.type === 'purchase' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                {e.type === 'credit_purchase' || e.type === 'purchase' ? 'Bought on credit' : 'Due paid'}
                               </span>
                               <p className="text-[10px] text-slate-500">
                                 {new Date(e.date).toLocaleDateString()} {e.note ? `• ${e.note}` : ''}

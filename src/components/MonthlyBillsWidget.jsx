@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useCashFlow, DEFAULT_WALLETS } from '../context/CashFlowContext';
+import { useCashFlow } from '../context/CashFlowContext';
 import { 
   CalendarClock, 
   Plus, 
@@ -9,9 +9,10 @@ import {
   X,
   AlertCircle
 } from 'lucide-react';
+import StylishSelect from './StylishSelect';
 
 const MonthlyBillsWidget = () => {
-  const { subscriptions, paySubscription, addSubscription, deleteSubscription } = useCashFlow();
+  const { subscriptions, paySubscription, addSubscription, deleteSubscription, wallets } = useCashFlow();
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -125,7 +126,7 @@ const MonthlyBillsWidget = () => {
                   <button
                     onClick={() => deleteSubscription(sub.id)}
                     title="বিল মুছে ফেলুন"
-                    className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 transition-all cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -184,30 +185,35 @@ const MonthlyBillsWidget = () => {
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     মাসের কত তারিখ?
                   </label>
-                  <select
+                  <StylishSelect
+                    compact
+                    accentColor="sky"
                     value={dueDay}
-                    onChange={(e) => setDueDay(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
-                  >
-                    {[...Array(31)].map((_, i) => (
-                      <option key={i + 1} value={i + 1}>{i + 1} তারিখ</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setDueDay(val)}
+                    options={[...Array(31)].map((_, i) => ({
+                      value: String(i + 1),
+                      label: `${i + 1} তারিখ`,
+                      icon: 'Calendar'
+                    }))}
+                  />
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
                     পেমেন্ট ওয়ালেট
                   </label>
-                  <select
+                  <StylishSelect
+                    compact
+                    accentColor="sky"
                     value={wallet}
-                    onChange={(e) => setWallet(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
-                  >
-                    {DEFAULT_WALLETS.map(w => (
-                      <option key={w.id} value={w.id}>{w.badge}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setWallet(val)}
+                    options={wallets.map(w => ({
+                      value: w.id,
+                      label: w.badge || w.name,
+                      icon: w.icon,
+                      color: w.color
+                    }))}
+                  />
                 </div>
               </div>
 

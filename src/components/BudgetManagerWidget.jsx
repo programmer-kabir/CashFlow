@@ -97,7 +97,7 @@ const BudgetManagerWidget = () => {
                   <button
                     onClick={() => openEdit(b)}
                     title="বাজেট লিমিট পরিবর্তন করুন"
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg transition-all cursor-pointer"
+                    className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg transition-all cursor-pointer"
                   >
                     <Settings className="w-3.5 h-3.5" />
                   </button>

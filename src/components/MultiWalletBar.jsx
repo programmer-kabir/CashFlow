@@ -1,91 +1,96 @@
 import React, { useState } from 'react';
-import { useCashFlow, DEFAULT_WALLETS } from '../context/CashFlowContext';
-import { 
-  Banknote, 
-  Smartphone, 
-  Zap, 
-  Building2, 
-  ArrowRightLeft,
-  Wallet
-} from 'lucide-react';
+import { useCashFlow } from '../context/CashFlowContext';
+import { ArrowRightLeft, Wallet, SlidersHorizontal, Plus } from 'lucide-react';
 import AnimatedNumber from './AnimatedNumber';
+import WalletIcon from './WalletIcon';
 import TransferWalletModal from './modals/TransferWalletModal';
+import WalletModal from './modals/WalletModal';
 
 const MultiWalletBar = () => {
-  const { stats } = useCashFlow();
+  const { wallets, stats, setActiveTab, setFocusedWalletId } = useCashFlow();
   const [transferOpen, setTransferOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
 
-  const getWalletIcon = (id) => {
-    switch (id) {
-      case 'bkash':
-        return <Smartphone className="w-4 h-4 sm:w-5 sm:h-5 text-[#e2136e]" />;
-      case 'nagad':
-        return <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-[#f97316]" />;
-      case 'bank':
-        return <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284c7]" />;
-      case 'cash':
-      default:
-        return <Banknote className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400" />;
-    }
-  };
-
-  const getWalletGlow = (id) => {
-    switch (id) {
-      case 'bkash':
-        return 'hover:shadow-[0_8px_25px_rgba(226,19,110,0.2)] border-pink-500/20 dark:border-pink-500/25';
-      case 'nagad':
-        return 'hover:shadow-[0_8px_25px_rgba(249,115,22,0.2)] border-orange-500/20 dark:border-orange-500/25';
-      case 'bank':
-        return 'hover:shadow-[0_8px_25px_rgba(2,132,199,0.2)] border-sky-500/20 dark:border-sky-500/25';
-      case 'cash':
-      default:
-        return 'hover:shadow-[0_8px_25px_rgba(16,185,129,0.2)] border-emerald-500/20 dark:border-emerald-500/25';
-    }
+  const handleOpenWalletHistory = (walletId) => {
+    setFocusedWalletId(walletId);
+    setActiveTab('wallets');
   };
 
   return (
     <>
       <div className="card-3d bg-white dark:bg-[#0d1424] border border-slate-200/80 dark:border-white/[0.07] rounded-3xl p-5 sm:p-6 shadow-sm dark:shadow-xl transition-all">
         {/* Header */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <Wallet className="w-4.5 h-4.5" />
             </div>
             <div>
               <h3 className="font-heading font-extrabold text-base sm:text-lg text-slate-900 dark:text-white tracking-tight">
-                মাল্টি-ওয়ালেট একাউন্ট ব্যালেন্স
+                মাল্টি-ওয়ালেট ও ব্যাংক ব্যালেন্স
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                ক্যাশ, বিকাশ, নগদ ও ব্যাংক একাউন্টের লাইভ হিসাব
+                যেকোনো কার্ডে ক্লিক করে সেই ব্যাংক/ওয়ালেটের বিস্তারিত হিস্ট্রি দেখুন
               </p>
             </div>
           </div>
 
-          <button
-            onClick={() => setTransferOpen(true)}
-            className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/[0.05] hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-white/[0.08] text-xs font-bold text-slate-700 dark:text-slate-200 transition-all cursor-pointer shadow-2xs hover:-translate-y-0.5"
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5" />
-            <span>ওয়ালেট ট্রান্সফার</span>
-          </button>
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+            <button
+              onClick={() => setWalletModalOpen(true)}
+              className="flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[11px] sm:text-xs font-bold transition-all cursor-pointer hover:-translate-y-0.5"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">নতুন ওয়ালেট</span>
+            </button>
+
+            <button
+              onClick={() => handleOpenWalletHistory('all')}
+              className="flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/[0.05] hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 border border-slate-200/80 dark:border-white/[0.08] text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 transition-all cursor-pointer hover:-translate-y-0.5"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">ম্যানেজ</span>
+            </button>
+
+            <button
+              onClick={() => setTransferOpen(true)}
+              className="flex items-center justify-center gap-1 px-2.5 sm:px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/[0.05] hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-white/[0.08] text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 transition-all cursor-pointer shadow-2xs hover:-translate-y-0.5"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">ট্রান্সফার</span>
+            </button>
+          </div>
         </div>
 
-        {/* 4 Wallet Cards Grid */}
+        {/* Dynamic Wallet Cards Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {DEFAULT_WALLETS.map(w => {
+          {wallets.map((w) => {
             const balance = stats?.walletBalances?.[w.id] ?? 0;
+            const accent = w.color || '#10b981';
+
             return (
               <div
                 key={w.id}
-                className={`p-3.5 sm:p-4 rounded-2xl bg-slate-50/70 dark:bg-white/[0.02] border transition-all duration-300 card-interactive group ${getWalletGlow(w.id)}`}
+                onClick={() => handleOpenWalletHistory(w.id)}
+                className="p-3.5 sm:p-4 rounded-2xl bg-slate-50/70 dark:bg-white/[0.02] border border-slate-200/70 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16] transition-all duration-300 card-interactive group cursor-pointer"
+                style={{ boxShadow: `0 6px 20px -12px ${accent}55` }}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300">
-                    {w.name}
-                  </span>
-                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white dark:bg-white/[0.06] flex items-center justify-center shadow-2xs group-hover:scale-110 transition-transform">
-                    {getWalletIcon(w.id)}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 block truncate">
+                      {w.name}
+                    </span>
+                    {w.accountNumber && (
+                      <span className="text-[10px] font-mono text-slate-400 block truncate">
+                        {w.accountNumber}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shadow-2xs group-hover:scale-110 transition-transform shrink-0"
+                    style={{ backgroundColor: `${accent}18`, color: accent }}
+                  >
+                    <WalletIcon iconName={w.icon} className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                   </div>
                 </div>
 
@@ -97,10 +102,13 @@ const MultiWalletBar = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between mt-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: accent }}>
                       {w.badge}
                     </span>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 opacity-70 group-hover:opacity-100 group-hover:animate-ping" />
+                    <span
+                      className="w-2 h-2 rounded-full opacity-70 group-hover:opacity-100 group-hover:animate-ping"
+                      style={{ backgroundColor: accent }}
+                    />
                   </div>
                 </div>
               </div>
@@ -113,9 +121,13 @@ const MultiWalletBar = () => {
         isOpen={transferOpen}
         onClose={() => setTransferOpen(false)}
       />
+
+      <WalletModal
+        isOpen={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+      />
     </>
   );
 };
 
 export default MultiWalletBar;
-
